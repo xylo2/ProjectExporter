@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires couvrant les modes d'export, TODO, contrats frères et CLI."""
+
+import importlib.util
+import logging
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+_REPO_ROOT: Path = Path(__file__).resolve().parents[1]
+_SRC_DIR: str = str(_REPO_ROOT / "src")
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from project_exporter.config import ExporterConfig  # noqa: E402
+from project_exporter.exporter import ProjectExporter  # noqa: E402
+from project_exporter.gitignore import GitignoreManager  # noqa: E402
+
+
+class TestExporterExtra(unittest.TestCase):
+    """Tests complémentaires couvrant les modes d'export et contrats d'interface frères."""
+
+    def setUp(self) -> None:
+        self.logger: logging.Logger = logging.getLogger("test_exporter_extra")
+        self.logger.addHandler(logging.NullHandler())
+
+    def test_config_missing_section_and_custom_template(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ini_path = Path(tmp_dir) / "bad.ini"
+            ini_path.write_text("[other]\nkey = val\n", encoding="utf-8")
+            cfg = ExporterConfig(config_path=ini_path, logger=self.logger)
+            cfg.output_filename = "archive.txt"
+            self.assertEqual(cfg.build_output_filename("demo"), "demo_archive.txt")
+
+    def test_export_includes_sibling_interface_docs(self) -> None:
+        with tempfile.TemporaryDirectory() as ws_str:
+            ws = Path(ws_str)
+            proj_a = ws / "AnonVault"
+            proj_a.mkdir()
+            (proj_a / "main.py").write_text("x = 1\n", encoding="utf-8")
+
+            lib_b = ws / "ContactsNormalizer"
+            (lib_b / "docs").mkdir(parents=True)
+            (lib_b / "docs" / "CONTACTS_NORMALIZER_INTERFACE.md").write_text("# Contrat Contacts\n", encoding="utf-8")
+            (lib_b / "docs" / "OTHER.md").write_text("# Ignoré\n", encoding="utf-8")
+
+            lib_c = ws / "AudioTranscriber"
+            (lib_c / "doc").mkdir(parents=True)
+            (lib_c / "doc" / "audio_interface.md").write_text("# Contrat Audio\n", encoding="utf-8")
+
+            cfg = ExporterConfig(config_path=ws / "missing.ini", logger=self.logger)
+            out_file = ws / "export.txt"
+            cnt = ProjectExporter(
+                proj_a, cfg, out_file, ws / "export_project.py", self.logger,
+                export_mode="skeleton", path_prefix="AnonVault",
+            ).export()
+            txt = out_file.read_text(encoding="utf-8")
+            self.assertEqual(cnt, 3)
+            self.assertIn("--- AnonVault/main.py ---", txt)
+            self.assertIn("--- AnonVault/../ContactsNormalizer/docs/CONTACTS_NORMALIZER_INTERFACE.md ---", txt)
+            self.assertIn("# Contrat Contacts", txt)
+            self.assertIn("--- AnonVault/../AudioTranscriber/doc/audio_interface.md ---", txt)
+            self.assertNotIn("OTHER.md", txt)
+    def test_export_modes_code_tests_skeleton_and_root_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            out_dir = root / "out"
+            (root / "launch.bat").write_text("@echo off\npython app.py\n", encoding="utf-8")
+            (root / "run.sh").write_text("#!/usr/bin/env bash\npython3 app.py\n", encoding="utf-8")
+            (root / "setup.ps1").write_text("Write-Host 'setup'\n", encoding="utf-8")
+            (root / "pyproject.toml").write_text("[project]\nname = 'demo'\n", encoding="utf-8")
+            (root / "app.py").write_text("import os\n\nclass Demo:\n    def run(self):\n        return 1\n", encoding="utf-8")
+            (root / "script.js").write_text("function hello(a) {\n  return a;\n}\n", encoding="utf-8")
+            (root / "pkg_sub").mkdir()
+            (root / "pkg_sub" / "worker.py").write_text("def work():\n    return 2\n", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
+            cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
+
+            out_code = out_dir / "code_only.txt"
+            cnt_code = ProjectExporter(root, cfg, out_code, root / "export_project.py", self.logger, export_mode="code", include_subpaths=["pkg_sub"]).export()
+            txt_code = out_code.read_text(encoding="utf-8")
+            self.assertEqual(cnt_code, 7)
+            self.assertIn("PARTIEL — CODE UNIQUEMENT", txt_code)
+            for root_name in ("launch.bat", "run.sh", "setup.ps1", "pyproject.toml", "app.py", "script.js"):
+                self.assertIn(f"--- {root_name} ---", txt_code)
+            self.assertIn("--- pkg_sub/worker.py ---", txt_code)
+            self.assertNotIn("--- tests/test_app.py ---", txt_code)
+
+            out_tests = out_dir / "tests_only.txt"
+            cnt_tests = ProjectExporter(root, cfg, out_tests, root / "export_project.py", self.logger, export_mode="tests", include_subpaths=["tests"]).export()
+            txt_tests = out_tests.read_text(encoding="utf-8")
+            self.assertEqual(cnt_tests, 7)
+            self.assertIn("PARTIEL — TESTS UNIQUEMENT", txt_tests)
+            for root_name in ("launch.bat", "run.sh", "setup.ps1", "pyproject.toml"):
+                self.assertIn(f"--- {root_name} ---", txt_tests)
+            self.assertIn("--- tests/test_app.py ---", txt_tests)
+            self.assertNotIn("--- pkg_sub/worker.py ---", txt_tests)
+
+            out_skel = out_dir / "skel.txt"
+            cnt_skel = ProjectExporter(root, cfg, out_skel, root / "export_project.py", self.logger, export_mode="skeleton", include_subpaths=["pkg_sub"]).export()
+            txt_skel = out_skel.read_text(encoding="utf-8")
+            self.assertEqual(cnt_skel, 7)
+            self.assertIn("--- launch.bat ---", txt_skel)
+            self.assertIn("--- run.sh ---", txt_skel)
+            self.assertIn("def run(self): ...", txt_skel)
+            self.assertIn("function hello(a) {", txt_skel)
+            self.assertIn("--- Arborescence omise (", txt_skel)
+            self.assertIn("tests/test_app.py", txt_skel)
+
+    def test_exporter_exclusions_and_gitignore_wildcards(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / ".gitignore").write_text("# comment\ndocs/**\n**/cache_dir/\n?temp.py\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs" / "readme.md").write_text("ignored\n", encoding="utf-8")
+            (root / "pkg" / "cache_dir").mkdir(parents=True)
+            (root / "pkg" / "cache_dir" / "item.py").write_text("ignored\n", encoding="utf-8")
+            (root / "atemp.py").write_text("ignored\n", encoding="utf-8")
+            (root / "keep.py").write_text("OK = 1\n", encoding="utf-8")
+            (root / "skip.tmp").write_text("skip\n", encoding="utf-8")
+
+            out_file = root / "demo_export.txt"
+            out_file.write_text("stale\n", encoding="utf-8")
+            cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
+            cfg.excluded_patterns.add(".tmp")
+
+            exp = ProjectExporter(
+                root_dir=root, config=cfg, output_file=out_file,
+                script_path=root / "export_project.py", logger=self.logger,
+            )
+            self.assertFalse(exp.is_target_file(Path(tmp_dir).parent / "outside.py"))
+            self.assertEqual(exp.export(), 1)
+            self.assertIn("--- keep.py ---", out_file.read_text(encoding="utf-8"))
+
+            gi_disabled = GitignoreManager(root_dir=root, logger=self.logger, enabled=False)
+            gi_disabled.register_directory(root)
+            self.assertFalse(gi_disabled.is_ignored(root / "atemp.py"))
+
+    def test_export_project_cli_entrypoint(self) -> None:
+        cli_script = _REPO_ROOT / "export_project.py"
+        if not cli_script.is_file():
+            self.skipTest("export_project.py absent")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            proj = Path(tmp_dir) / "sample_proj"
+            proj.mkdir()
+            (proj / "main.py").write_text("x = 42\n", encoding="utf-8")
+            out_path = Path(tmp_dir) / "out.txt"
+            argv_ok = ["export_project.py", str(proj), "-o", str(out_path), "-i", "py", "-e", "*.bak", "--no-gitignore", "-v"]
+            with patch.object(sys, "argv", argv_ok):
+                spec = importlib.util.spec_from_file_location("__main__", str(cli_script))
+                assert spec and spec.loader
+                mod = importlib.util.module_from_spec(spec)
+                try:
+                    spec.loader.exec_module(mod)
+                except SystemExit as exc:
+                    self.assertIn(exc.code, (0, None))
+            self.assertTrue(out_path.is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
