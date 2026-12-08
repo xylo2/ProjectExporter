@@ -1,10 +1,13 @@
-name: CI
+name: Tests Ubuntu & Windows
 
 on:
   push:
-    branches: [main, master]
+    branches: ["main", "master"]
   pull_request:
-    branches: [main, master]
+    branches: ["main", "master"]
+
+permissions:
+  contents: read
 
 env:
   PYTHONUTF8: "1"
@@ -16,22 +19,24 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.12", "3.13"]
     runs-on: ${{ matrix.os }}
 
     steps:
-      - name: Récupération du dépôt
-        uses: actions/checkout@v4
+      - name: RÃ©cupÃ©rer le code
+        uses: actions/checkout@v7
 
-      - name: Configuration de Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Configurer Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Installation du package et de TestsRunner
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Installer le paquet et les dÃ©pendances de test
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
 
-      - name: Exécution des tests et contrôle de couverture
+      - name: Lancer les tests et vÃ©rifier la couverture
         run: python tools/run_tests_clip.py --no-clipboard --coverage-file ci_coverage.txt
 
       - name: Exporter le taux de couverture
