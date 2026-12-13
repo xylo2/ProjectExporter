@@ -10,10 +10,10 @@ from typing import List, Set
 
 
 class ExporterConfig:
-    """Charge et expose de manière typée les paramètres d'export depuis config.ini et la CLI."""
+    """Charge et expose les paramètres d'export depuis config.ini et la CLI."""
 
     def __init__(self, config_path: Path, logger: logging.Logger) -> None:
-        """Initialise les valeurs par défaut puis charge le fichier INI s'il existe."""
+        """Initialise les valeurs par défaut puis charge le fichier INI."""
         self.config_path: Path = config_path
         self.logger: logging.Logger = logger
         self._parser: configparser.ConfigParser = configparser.ConfigParser()
@@ -35,20 +35,20 @@ class ExporterConfig:
         self.primary_encoding: str = "utf-8"
         self.fallback_encoding: str = "latin-1"
         self._load()
-
     def _parse_csv(self, raw_value: str) -> Set[str]:
         """Convertit une chaîne séparée par des virgules en ensemble nettoyé."""
         return {item.strip() for item in raw_value.split(",") if item.strip()}
 
     def _normalize_extensions(self, raw_items: Set[str]) -> Set[str]:
-        """Normalise chaque extension en minuscules avec un point initial obligatoire."""
+        """Normalise chaque extension en minuscules avec un point initial."""
         normalized: Set[str] = set()
         for item in raw_items:
             low: str = item.lower()
             normalized.add(low if low.startswith(".") else f".{low}")
         return normalized
+
     def build_output_filename(self, project_name: str) -> str:
-        """Construit le nom final du fichier d'export en y intégrant le nom du dossier cible."""
+        """Construit le nom final du fichier d'export avec le nom du projet."""
         clean_name: str = re.sub(r"[^\w\-.]", "_", project_name).strip("_") or "project"
         template: str = self.output_filename.strip()
         if "{project_name}" in template:
@@ -59,7 +59,7 @@ class ExporterConfig:
     def apply_cli_overrides(
         self, includes: List[str], excludes: List[str], no_gitignore: bool
     ) -> None:
-        """Applique les surcharges passées en ligne de commande sur la configuration chargée."""
+        """Applique les surcharges CLI sur la configuration chargée."""
         if includes:
             raw_set: Set[str] = set()
             for entry in includes:
@@ -68,24 +68,23 @@ class ExporterConfig:
             if normalized:
                 self.included_extensions = normalized
                 self.included_exact_names = set()
-                self.logger.debug("Extensions restreintes via CLI : %s", ", ".join(sorted(normalized)))
+                self.logger.debug("Extensions CLI : %s", ", ".join(sorted(normalized)))
 
         for entry in excludes:
             parsed: Set[str] = self._parse_csv(entry)
             self.excluded_patterns.update(parsed)
-            self.logger.debug("Exclusions ajoutées via CLI : %s", ", ".join(sorted(parsed)))
+            self.logger.debug("Exclusions CLI : %s", ", ".join(sorted(parsed)))
 
         if no_gitignore:
             self.respect_gitignore = False
             self.logger.info("Prise en compte du .gitignore désactivée via CLI.")
-
     def _load(self) -> None:
-        """Lit la section [export] du fichier config.ini s'il est présent sur disque."""
+        """Lit la section [export] du fichier config.ini s'il existe."""
         if not self.config_path.is_file():
-            self.logger.info("Fichier config.ini absent ('%s'), valeurs par défaut utilisées.", self.config_path)
+            self.logger.info("config.ini absent ('%s'), défaut utilisé.", self.config_path)
             return
 
-        self.logger.info("Chargement de la configuration : '%s'", self.config_path)
+        self.logger.info("Chargement configuration : '%s'", self.config_path)
         self._parser.read(self.config_path, encoding="utf-8")
         if "export" not in self._parser:
             self.logger.warning("Section [export] absente dans '%s'.", self.config_path)
@@ -98,7 +97,9 @@ class ExporterConfig:
         if "excluded_dirs" in sec:
             self.excluded_dirs = self._parse_csv(sec["excluded_dirs"])
         if "included_extensions" in sec:
-            self.included_extensions = self._normalize_extensions(self._parse_csv(sec["included_extensions"]))
+            self.included_extensions = self._normalize_extensions(
+                self._parse_csv(sec["included_extensions"])
+            )
         if "included_exact_names" in sec:
             self.included_exact_names = self._parse_csv(sec["included_exact_names"])
         if "excluded_patterns" in sec:

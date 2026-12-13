@@ -25,7 +25,7 @@ where = ["src"]
 [tool.tests-runner]
 repo_name = "ProjectExporter"
 source_dirs = ["src/project_exporter"]
-suites = ["."]
+suites = ["tests"]
 require_spdx = true
 fail_on_warnings = true
 min_coverage = 85

@@ -6,7 +6,7 @@ import argparse
 import logging
 from pathlib import Path
 import sys
-from typing import Optional
+from typing import List, Optional
 
 _REPO_ROOT: Path = Path(__file__).resolve().parent
 _SRC_DIR: str = str(_REPO_ROOT / "src")
@@ -15,6 +15,7 @@ if _SRC_DIR not in sys.path:
 
 from project_exporter.config import ExporterConfig  # noqa: E402
 from project_exporter.exporter import ProjectExporter  # noqa: E402
+from project_exporter.skeleton import extract_paths_from_log  # noqa: E402
 
 
 class ExportCliApp:
@@ -32,11 +33,24 @@ class ExportCliApp:
         parser.add_argument("target_dir", nargs="?", default=".", help="Dossier à exporter.")
         parser.add_argument("-o", "--output", default=None, help="Chemin du fichier de sortie.")
         parser.add_argument("-c", "--config", default=None, help="Chemin vers config.ini.")
+        parser.add_argument(
+            "-m",
+            "--mode",
+            choices=("full", "code", "tests", "skeleton"),
+            default="full",
+            help="Périmètre d'export (full, code, tests, skeleton).",
+        )
+        parser.add_argument(
+            "--from-log",
+            default=None,
+            help="Fichier de log listant les seuls fichiers à exporter.",
+        )
         parser.add_argument("-i", "--include", action="append", default=[], help="Extensions à inclure.")
         parser.add_argument("-e", "--exclude", action="append", default=[], help="Motifs glob à exclure.")
         parser.add_argument("--no-gitignore", action="store_true", help="Ignore les fichiers .gitignore.")
         parser.add_argument("-v", "--verbose", action="store_true", help="Affiche les traces détaillées.")
         return parser
+
     def _setup_logger(self, verbose: bool) -> logging.Logger:
         """Configure le logger horodaté sur la sortie standard."""
         logger = logging.getLogger("ProjectExporter")
@@ -64,7 +78,20 @@ class ExportCliApp:
 
         if not target.is_dir():
             logger.error("Le dossier cible n'existe pas : %s", target)
-            sys.exit(1)
+            sys.exit(2)
+
+        subpaths: Optional[List[str]] = None
+        extras: Optional[List[str]] = None
+        if args.from_log:
+            log_path = Path(args.from_log).resolve()
+            if not log_path.is_file():
+                logger.error("Le fichier de log n'existe pas : %s", log_path)
+                sys.exit(2)
+            subpaths = extract_paths_from_log(log_path, root_dir=target)
+            if not subpaths:
+                logger.error("Aucun chemin de fichier exploitable trouvé dans : %s", log_path)
+                sys.exit(2)
+            extras = []
 
         cfg_path = self._resolve_config(args.config, cwd, target, script)
         config = ExporterConfig(config_path=cfg_path, logger=logger)
@@ -75,7 +102,16 @@ class ExportCliApp:
 
         logger.info("Répertoire courant (sortie) : %s", cwd)
         logger.info("Dossier cible : %s | Fichier généré : %s", target, output_path)
-        ProjectExporter(target, config, output_path, script, logger).export()
+        ProjectExporter(
+            target,
+            config,
+            output_path,
+            script,
+            logger,
+            export_mode=args.mode,
+            include_subpaths=subpaths,
+            include_extras=extras,
+        ).export()
 
 
 def main() -> None:

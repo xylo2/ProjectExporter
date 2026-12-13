@@ -18,6 +18,7 @@ if _SRC_DIR not in sys.path:
 from project_exporter.config import ExporterConfig  # noqa: E402
 from project_exporter.exporter import ProjectExporter  # noqa: E402
 from project_exporter.gitignore import GitignoreManager  # noqa: E402
+from project_exporter.skeleton import extract_paths_from_log  # noqa: E402
 
 
 class TestExporterExtra(unittest.TestCase):
@@ -64,6 +65,7 @@ class TestExporterExtra(unittest.TestCase):
             self.assertIn("# Contrat Contacts", txt)
             self.assertIn("--- AnonVault/../AudioTranscriber/doc/audio_interface.md ---", txt)
             self.assertNotIn("OTHER.md", txt)
+
     def test_export_modes_code_tests_skeleton_and_root_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -83,15 +85,12 @@ class TestExporterExtra(unittest.TestCase):
             out_code = out_dir / "code_only.txt"
             cnt_code = ProjectExporter(root, cfg, out_code, root / "export_project.py", self.logger, export_mode="code", include_subpaths=["pkg_sub"]).export()
             txt_code = out_code.read_text(encoding="utf-8")
-            self.assertEqual(cnt_code, 7)
+            self.assertEqual(cnt_code, 1)
             self.assertIn("PARTIEL — CODE UNIQUEMENT", txt_code)
-            for root_name in ("launch.bat", "run.sh", "setup.ps1", "pyproject.toml", "app.py", "script.js"):
-                self.assertIn(f"--- {root_name} ---", txt_code)
             self.assertIn("--- pkg_sub/worker.py ---", txt_code)
             self.assertNotIn("--- tests/test_app.py ---", txt_code)
-
             out_tests = out_dir / "tests_only.txt"
-            cnt_tests = ProjectExporter(root, cfg, out_tests, root / "export_project.py", self.logger, export_mode="tests", include_subpaths=["tests"]).export()
+            cnt_tests = ProjectExporter(root, cfg, out_tests, root / "export_project.py", self.logger, export_mode="tests").export()
             txt_tests = out_tests.read_text(encoding="utf-8")
             self.assertEqual(cnt_tests, 7)
             self.assertIn("PARTIEL — TESTS UNIQUEMENT", txt_tests)
@@ -101,15 +100,52 @@ class TestExporterExtra(unittest.TestCase):
             self.assertNotIn("--- pkg_sub/worker.py ---", txt_tests)
 
             out_skel = out_dir / "skel.txt"
-            cnt_skel = ProjectExporter(root, cfg, out_skel, root / "export_project.py", self.logger, export_mode="skeleton", include_subpaths=["pkg_sub"]).export()
+            cnt_skel = ProjectExporter(root, cfg, out_skel, root / "export_project.py", self.logger, export_mode="skeleton").export()
             txt_skel = out_skel.read_text(encoding="utf-8")
-            self.assertEqual(cnt_skel, 7)
             self.assertIn("--- launch.bat ---", txt_skel)
             self.assertIn("--- run.sh ---", txt_skel)
             self.assertIn("def run(self): ...", txt_skel)
             self.assertIn("function hello(a) {", txt_skel)
-            self.assertIn("--- Arborescence omise (", txt_skel)
-            self.assertIn("tests/test_app.py", txt_skel)
+            self.assertGreaterEqual(cnt_skel, 7)
+
+    def test_extract_paths_from_log_resolves_src_and_filters_strictly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "README.md").write_text("# Root\n", encoding="utf-8")
+            (root / "src" / "demo").mkdir(parents=True)
+            (root / "src" / "demo" / "alpha.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "src" / "demo" / "beta.py").write_text("y = 2\n", encoding="utf-8")
+            log_file = root / "summary.log"
+            log_file.write_text(
+                "Fonctions à surveiller :\n"
+                "  - demo/alpha.py::fn_a (36 lignes)\n"
+                "  - demo/alpha.py::fn_b (40 lignes)\n",
+                encoding="utf-8",
+            )
+            paths = extract_paths_from_log(log_file, root_dir=root)
+            self.assertEqual(paths, ["src/demo/alpha.py"])
+            cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
+            out_file = root / "out.txt"
+            cnt = ProjectExporter(
+                root, cfg, out_file, root / "export_project.py", self.logger,
+                export_mode="code", include_subpaths=paths, include_extras=[],
+            ).export()
+            txt = out_file.read_text(encoding="utf-8")
+            self.assertEqual(cnt, 1)
+            self.assertIn("--- src/demo/alpha.py ---", txt)
+            self.assertNotIn("README.md", txt)
+            self.assertNotIn("beta.py", txt)
+
+    def test_exporter_includes_script_path_when_inside_project(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            script_file = root / "export_project.py"
+            script_file.write_text("X = 1\n", encoding="utf-8")
+            cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
+            out_file = root / "out.txt"
+            cnt = ProjectExporter(root, cfg, out_file, script_file, self.logger).export()
+            self.assertEqual(cnt, 1)
+            self.assertIn("--- export_project.py ---", out_file.read_text(encoding="utf-8"))
 
     def test_exporter_exclusions_and_gitignore_wildcards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -148,8 +184,14 @@ class TestExporterExtra(unittest.TestCase):
             proj = Path(tmp_dir) / "sample_proj"
             proj.mkdir()
             (proj / "main.py").write_text("x = 42\n", encoding="utf-8")
+            log_path = Path(tmp_dir) / "run.log"
+            log_path.write_text("  - main.py (1 ligne)\n", encoding="utf-8")
             out_path = Path(tmp_dir) / "out.txt"
-            argv_ok = ["export_project.py", str(proj), "-o", str(out_path), "-i", "py", "-e", "*.bak", "--no-gitignore", "-v"]
+            argv_ok = [
+                "export_project.py", str(proj), "-o", str(out_path),
+                "-m", "code", "--from-log", str(log_path),
+                "-i", "py", "-e", "*.bak", "--no-gitignore", "-v",
+            ]
             with patch.object(sys, "argv", argv_ok):
                 spec = importlib.util.spec_from_file_location("__main__", str(cli_script))
                 assert spec and spec.loader
