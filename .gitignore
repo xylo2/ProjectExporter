@@ -11,3 +11,5 @@ build/
 venv/
 *_export.txt
 coverage.txt
+ci_report.txt
+ci_coverage.txt
