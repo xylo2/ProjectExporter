@@ -35,6 +35,6 @@ Moteur Python autonome (zéro dépendance externe à l'exécution) permettant de
 
 - `python tools/run_tests_clip.py --no-clipboard`
 
-[ci-badge]: https://github.com/xylo2/ProjectExporter/actions/workflows/ci.yml/badge.svg
+[ci-badge]: https://github.com/xylo2/ProjectExporter/actions/workflows/ci.yml/badge.svg?branch=main
 [ci-url]: https://github.com/xylo2/ProjectExporter/actions/workflows/ci.yml
 [lic-badge]: https://img.shields.io/badge/License-GPLv3-blue.svg
