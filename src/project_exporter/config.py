@@ -8,9 +8,8 @@ from pathlib import Path
 import re
 from typing import List, Set
 
-
 class ExporterConfig:
-    """Charge et expose les paramètres d'export depuis config.ini et la CLI."""
+    """Charge et expose les paramètres d'export depuis config.ini et CLI."""
 
     def __init__(self, config_path: Path, logger: logging.Logger) -> None:
         """Initialise les valeurs par défaut puis charge le fichier INI."""
@@ -30,11 +29,14 @@ class ExporterConfig:
             ".ts", ".tsx", ".html", ".json", ".css", ".scss", ".svg", ".sql",
             ".bat", ".cmd", ".sh", ".ps1",
         }
-        self.included_exact_names: Set[str] = {"Makefile", "Dockerfile", "LICENSE", "README"}
+        self.included_exact_names: Set[str] = {
+            "Makefile", "Dockerfile", "LICENSE", "README"
+        }
         self.excluded_patterns: Set[str] = set()
         self.primary_encoding: str = "utf-8"
         self.fallback_encoding: str = "latin-1"
         self._load()
+
     def _parse_csv(self, raw_value: str) -> Set[str]:
         """Convertit une chaîne séparée par des virgules en ensemble nettoyé."""
         return {item.strip() for item in raw_value.split(",") if item.strip()}
@@ -46,10 +48,11 @@ class ExporterConfig:
             low: str = item.lower()
             normalized.add(low if low.startswith(".") else f".{low}")
         return normalized
-
     def build_output_filename(self, project_name: str) -> str:
         """Construit le nom final du fichier d'export avec le nom du projet."""
-        clean_name: str = re.sub(r"[^\w\-.]", "_", project_name).strip("_") or "project"
+        clean_name: str = (
+            re.sub(r"[^\w\-.]", "_", project_name).strip("_") or "project"
+        )
         template: str = self.output_filename.strip()
         if "{project_name}" in template:
             return template.replace("{project_name}", clean_name)
@@ -68,7 +71,9 @@ class ExporterConfig:
             if normalized:
                 self.included_extensions = normalized
                 self.included_exact_names = set()
-                self.logger.debug("Extensions CLI : %s", ", ".join(sorted(normalized)))
+                self.logger.debug(
+                    "Extensions CLI : %s", ", ".join(sorted(normalized))
+                )
 
         for entry in excludes:
             parsed: Set[str] = self._parse_csv(entry)
@@ -78,22 +83,9 @@ class ExporterConfig:
         if no_gitignore:
             self.respect_gitignore = False
             self.logger.info("Prise en compte du .gitignore désactivée via CLI.")
-    def _load(self) -> None:
-        """Lit la section [export] du fichier config.ini s'il existe."""
-        if not self.config_path.is_file():
-            self.logger.info("config.ini absent ('%s'), défaut utilisé.", self.config_path)
-            return
 
-        self.logger.info("Chargement configuration : '%s'", self.config_path)
-        self._parser.read(self.config_path, encoding="utf-8")
-        if "export" not in self._parser:
-            self.logger.warning("Section [export] absente dans '%s'.", self.config_path)
-            return
-
-        sec = self._parser["export"]
-        self.output_filename = sec.get("output_filename", fallback=self.output_filename)
-        self.respect_gitignore = sec.getboolean("respect_gitignore", fallback=self.respect_gitignore)
-
+    def _apply_section_lists(self, sec: configparser.SectionProxy) -> None:
+        """Charge les listes CSV de la section [export]."""
         if "excluded_dirs" in sec:
             self.excluded_dirs = self._parse_csv(sec["excluded_dirs"])
         if "included_extensions" in sec:
@@ -101,9 +93,39 @@ class ExporterConfig:
                 self._parse_csv(sec["included_extensions"])
             )
         if "included_exact_names" in sec:
-            self.included_exact_names = self._parse_csv(sec["included_exact_names"])
+            self.included_exact_names = self._parse_csv(
+                sec["included_exact_names"]
+            )
         if "excluded_patterns" in sec:
             self.excluded_patterns = self._parse_csv(sec["excluded_patterns"])
 
-        self.primary_encoding = sec.get("primary_encoding", fallback=self.primary_encoding)
-        self.fallback_encoding = sec.get("fallback_encoding", fallback=self.fallback_encoding)
+    def _load(self) -> None:
+        """Lit la section [export] du fichier config.ini s'il existe."""
+        if not self.config_path.is_file():
+            self.logger.info(
+                "config.ini absent ('%s'), défaut utilisé.", self.config_path
+            )
+            return
+
+        self.logger.info("Chargement configuration : '%s'", self.config_path)
+        self._parser.read(self.config_path, encoding="utf-8")
+        if "export" not in self._parser:
+            self.logger.warning(
+                "Section [export] absente dans '%s'.", self.config_path
+            )
+            return
+
+        sec = self._parser["export"]
+        self.output_filename = sec.get(
+            "output_filename", fallback=self.output_filename
+        )
+        self.respect_gitignore = sec.getboolean(
+            "respect_gitignore", fallback=self.respect_gitignore
+        )
+        self._apply_section_lists(sec)
+        self.primary_encoding = sec.get(
+            "primary_encoding", fallback=self.primary_encoding
+        )
+        self.fallback_encoding = sec.get(
+            "fallback_encoding", fallback=self.fallback_encoding
+        )

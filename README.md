@@ -8,7 +8,7 @@ Moteur Python autonome (zéro dépendance externe à l'exécution) permettant de
 ## Fonctionnalités
 
 - **4 périmètres d'export** : `full` (code + tests), `code` (applicatif uniquement), `tests` (suites de tests uniquement) et `skeleton` (imports et signatures AST Python / JavaScript).
-- **Filtrage hiérarchique `.gitignore`** : support complet des règles imbriquées par sous-dossier, négations (`!`), classes de caractères (`[...]`) et motifs glob (`**`).
+- **Filtrage hiérarchique `.gitignore` & `.exportignore`** : support complet des règles imbriquées par sous-dossier, négations (`!`), classes de caractères (`[...]`), motifs glob (`**`) et remontée jusqu'à la racine du dépôt (`.git` ou `.exportignore` parent) lors de l'export d'un sous-répertoire.
 - **Contexte inter-projets** : inclusion optionnelle des fichiers `TODO.md` / `doc(s)/TODO_*.md` et découverte automatique des contrats `doc(s)/*_interface.md` des dépôts frères.
 - **Manifeste chiffré** : en-tête récapitulant le nombre de fichiers, lignes, tokens estimés (`~4 car./tok`), alertes de taille (`[>75l]`, `[>250l ⚠️]`) et arborescence omise.
 
@@ -23,7 +23,7 @@ Moteur Python autonome (zéro dépendance externe à l'exécution) permettant de
 - Export complet du répertoire courant :
   - `python export_project.py .`
 - Export ciblé avec options :
-  - `python export_project.py /chemin/projet -o export.txt -i py,md -e "*.bak" --no-gitignore -v`
+  - `python export_project.py /chemin/projet -o export.txt -s src tests -i py,md -e "*.bak" --no-gitignore -v`
 
 ## Documentation & dépôts frères
 

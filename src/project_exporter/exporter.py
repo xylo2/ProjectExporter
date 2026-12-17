@@ -91,6 +91,7 @@ class ProjectExporter:
             if dir_name.lower() in ("tests", "test", "__tests__"):
                 return True
         return self.gitignore_mgr.is_ignored(dir_path, is_dir=True)
+
     def _matches_exclusion(self, file_path: Path) -> bool:
         """Vérifie si le fichier correspond aux motifs d'exclusion."""
         rel_low: str = file_path.relative_to(self.root_dir).as_posix().lower()
@@ -178,7 +179,6 @@ class ProjectExporter:
                 cleaned.append(line)
         normalized: str = "\n".join(cleaned).rstrip() + "\n"
         return normalized, len(normalized.splitlines())
-
     def _collect_project_entries(
         self,
     ) -> Tuple[List[Tuple[str, str, int]], List[str]]:
@@ -199,7 +199,12 @@ class ProjectExporter:
                 rel: str = self._format_display_rel(rel_posix)
                 ignored: bool = self.gitignore_mgr.is_ignored(file_path, False)
                 excluded: bool = self._matches_exclusion(file_path)
-                if self._is_eligible_extension(file_path) and not ignored and not excluded:
+                is_eligible: bool = (
+                    self._is_eligible_extension(file_path)
+                    and not ignored
+                    and not excluded
+                )
+                if is_eligible:
                     all_files.append(rel)
                 if self.is_target_file(file_path):
                     normalized, line_count = self._read_entry_lines(file_path)

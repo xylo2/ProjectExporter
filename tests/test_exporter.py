@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires de configuration, filtrage .gitignore et manifeste de ProjectExporter."""
+"""Tests unitaires de configuration, filtrage et manifeste de ProjectExporter."""
 
 import logging
 from pathlib import Path
@@ -19,7 +19,7 @@ from project_exporter.gitignore import GitignoreRule  # noqa: E402
 
 
 class TestProjectExporter(unittest.TestCase):
-    """Vérifie le filtrage .gitignore, les surcharges CLI, l'encodage et le manifeste."""
+    """Vérifie le filtrage .gitignore/.exportignore, les surcharges et le manifeste."""
 
     def setUp(self) -> None:
         self.logger: logging.Logger = logging.getLogger("test_exporter")
@@ -36,15 +36,19 @@ class TestProjectExporter(unittest.TestCase):
             self.assertEqual(cfg.included_extensions, {".py", ".json", ".md"})
             self.assertEqual(cfg.included_exact_names, {"Makefile"})
 
-            self.assertEqual(cfg.build_output_filename("Mon Projet / v2!"), "Mon_Projet___v2_export.txt")
+            self.assertEqual(
+                cfg.build_output_filename("Mon Projet / v2!"),
+                "Mon_Projet___v2_export.txt",
+            )
             self.assertEqual(cfg.build_output_filename("///"), "project_export.txt")
 
-            cfg.apply_cli_overrides(includes=["ts", ".tsx"], excludes=["*.spec.ts", ".map"], no_gitignore=True)
+            cfg.apply_cli_overrides(
+                includes=["ts", ".tsx"], excludes=["*.spec.ts", ".map"], no_gitignore=True
+            )
             self.assertEqual(cfg.included_extensions, {".ts", ".tsx"})
             self.assertEqual(cfg.included_exact_names, set())
             self.assertEqual(cfg.excluded_patterns, {"*.spec.ts", ".map"})
             self.assertFalse(cfg.respect_gitignore)
-
     def test_gitignore_rule_glob_and_char_classes(self) -> None:
         rule_brackets = GitignoreRule("log_[0-9].txt")
         self.assertTrue(rule_brackets.matches("log_1.txt", is_dir=False))
@@ -58,6 +62,7 @@ class TestProjectExporter(unittest.TestCase):
         rule_dir = GitignoreRule("build/")
         self.assertTrue(rule_dir.matches("build", is_dir=True))
         self.assertFalse(rule_dir.matches("build", is_dir=False))
+
     def test_export_negation_fallback_encoding_and_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             root = Path(tmp_str)
@@ -103,6 +108,39 @@ class TestProjectExporter(unittest.TestCase):
             self.assertIn("--- subpkg/public.py ---", exported_text)
             self.assertNotIn("debug.log", exported_text)
             self.assertNotIn("local_secret.py", exported_text)
+    def test_exportignore_ancestor_without_git_and_no_gitignore(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            repo_root = Path(tmp_str) / "tools"
+            sub_proj = repo_root / "ChromeAI"
+            sub_proj.mkdir(parents=True)
+
+            (repo_root / ".exportignore").write_text(
+                "ChromeAI/ignored_from_parent.py\n*.secret.py\n", encoding="utf-8"
+            )
+            (sub_proj / ".gitignore").write_text("git_ignored.py\n", encoding="utf-8")
+            (sub_proj / "ignored_from_parent.py").write_text("X = 1\n", encoding="utf-8")
+            (sub_proj / "token.secret.py").write_text("T = 2\n", encoding="utf-8")
+            (sub_proj / "git_ignored.py").write_text("G = 3\n", encoding="utf-8")
+            (sub_proj / "keep.py").write_text("OK = 4\n", encoding="utf-8")
+
+            cfg = ExporterConfig(config_path=sub_proj / "missing.ini", logger=self.logger)
+            cfg.respect_gitignore = False
+            out_file = Path(tmp_str) / "out.txt"
+
+            count = ProjectExporter(
+                root_dir=sub_proj,
+                config=cfg,
+                output_file=out_file,
+                script_path=Path(tmp_str) / "export_project.py",
+                logger=self.logger,
+            ).export()
+
+            txt = out_file.read_text(encoding="utf-8")
+            self.assertEqual(count, 2)
+            self.assertIn("--- keep.py ---", txt)
+            self.assertIn("--- git_ignored.py ---", txt)
+            self.assertNotIn("ignored_from_parent.py", txt)
+            self.assertNotIn("token.secret.py", txt)
 
 
 if __name__ == "__main__":
