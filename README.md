@@ -7,7 +7,7 @@ Moteur Python autonome (zéro dépendance externe à l'exécution) permettant de
 
 ## Fonctionnalités
 
-- **4 périmètres d'export** : `full` (code + tests), `code` (applicatif uniquement), `tests` (suites de tests uniquement) et `skeleton` (imports et signatures AST Python / JavaScript).
+- **4 périmètres d'export** : `full` (code + tests), `code` (applicatif uniquement), `tests` (suites de tests uniquement) et `skeleton` (imports et signatures Python / JavaScript / TypeScript).
 - **Filtrage hiérarchique `.gitignore` & `.exportignore`** : support complet des règles imbriquées par sous-dossier, négations (`!`), classes de caractères (`[...]`), motifs glob (`**`) et remontée jusqu'à la racine du dépôt (`.git` ou `.exportignore` parent) lors de l'export d'un sous-répertoire.
 - **Nommage automatique des sous-répertoires** : l'export d'un chemin relatif imbriqué (ex. `rep1/rep2`) génère automatiquement `rep1_rep2_export.txt` dans le répertoire courant.
 - **Contexte inter-projets et documents partagés** : inclusion optionnelle des fichiers `TODO.md` / `doc(s)/TODO_*.md`, découverte automatique des contrats `doc(s)/*_interface.md` des dépôts frères, et option `--include-shared` pour embarquer les `.md` situés à la racine de `shared_docs_dir` (`c:\git\shared` par défaut dans `config.ini`).
