@@ -29,12 +29,31 @@ class TestProjectExporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_str:
             ini_file = Path(tmp_str) / "config.ini"
             ini_file.write_text(
-                "[export]\nincluded_extensions = py, .json, MD\nincluded_exact_names = Makefile\n",
+                "[export]\nincluded_extensions = py, .json, MD\n"
+                "included_exact_names = Makefile\n"
+                "shared_docs_dir = D:\\custom_shared\n",
                 encoding="utf-8",
             )
             cfg = ExporterConfig(config_path=ini_file, logger=self.logger)
             self.assertEqual(cfg.included_extensions, {".py", ".json", ".md"})
             self.assertEqual(cfg.included_exact_names, {"Makefile"})
+            self.assertEqual(cfg.shared_docs_dir, r"D:\custom_shared")
+
+            base_ws = Path(tmp_str) / "ws"
+            nested_target = base_ws / "rep1" / "rep2" / "rep3"
+            nested_target.mkdir(parents=True)
+            resolved_name = ExporterConfig.resolve_export_project_name(
+                nested_target, base_ws
+            )
+            self.assertEqual(resolved_name, "rep1_rep2_rep3")
+            self.assertEqual(
+                cfg.build_output_filename(resolved_name),
+                "rep1_rep2_rep3_export.txt",
+            )
+            self.assertEqual(
+                ExporterConfig.resolve_export_project_name(base_ws, base_ws),
+                "ws",
+            )
 
             self.assertEqual(
                 cfg.build_output_filename("Mon Projet / v2!"),
@@ -49,6 +68,7 @@ class TestProjectExporter(unittest.TestCase):
             self.assertEqual(cfg.included_exact_names, set())
             self.assertEqual(cfg.excluded_patterns, {"*.spec.ts", ".map"})
             self.assertFalse(cfg.respect_gitignore)
+
     def test_gitignore_rule_glob_and_char_classes(self) -> None:
         rule_brackets = GitignoreRule("log_[0-9].txt")
         self.assertTrue(rule_brackets.matches("log_1.txt", is_dir=False))
@@ -62,7 +82,6 @@ class TestProjectExporter(unittest.TestCase):
         rule_dir = GitignoreRule("build/")
         self.assertTrue(rule_dir.matches("build", is_dir=True))
         self.assertFalse(rule_dir.matches("build", is_dir=False))
-
     def test_export_negation_fallback_encoding_and_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             root = Path(tmp_str)
@@ -108,6 +127,7 @@ class TestProjectExporter(unittest.TestCase):
             self.assertIn("--- subpkg/public.py ---", exported_text)
             self.assertNotIn("debug.log", exported_text)
             self.assertNotIn("local_secret.py", exported_text)
+
     def test_exportignore_ancestor_without_git_and_no_gitignore(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             repo_root = Path(tmp_str) / "tools"

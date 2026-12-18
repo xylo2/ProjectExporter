@@ -56,9 +56,14 @@ class ExportCliApp:
             "--no-gitignore", action="store_true", help="Ignore .gitignore.",
         )
         parser.add_argument(
+            "--include-shared", action="store_true",
+            help="Inclut les .md du dossier partagé défini dans config.ini.",
+        )
+        parser.add_argument(
             "-v", "--verbose", action="store_true", help="Traces détaillées.",
         )
         return parser
+
     def _setup_logger(self, verbose: bool) -> logging.Logger:
         """Configure le logger horodaté sur la sortie standard."""
         logger = logging.getLogger("ProjectExporter")
@@ -123,14 +128,16 @@ class ExportCliApp:
         config = ExporterConfig(config_path=cfg_path, logger=logger)
         config.apply_cli_overrides(args.include, args.exclude, args.no_gitignore)
 
-        out_name = config.build_output_filename(target.name)
+        project_name = ExporterConfig.resolve_export_project_name(target, cwd)
+        out_name = config.build_output_filename(project_name)
         output_path = Path(args.output).resolve() if args.output else (cwd / out_name)
 
         logger.info("Répertoire courant (sortie) : %s", cwd)
         logger.info("Dossier cible : %s | Fichier généré : %s", target, output_path)
         ProjectExporter(
             target, config, output_path, script, logger,
-            export_mode=args.mode, include_subpaths=subpaths, include_extras=extras,
+            export_mode=args.mode, include_subpaths=subpaths,
+            include_extras=extras, include_shared_docs=args.include_shared,
         ).export()
 
 

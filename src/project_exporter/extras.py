@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Collecte des fichiers TODO sélectionnés en complément d'export."""
+"""Collecte des fichiers TODO et documents partagés en complément d'export."""
 
+import os
 from pathlib import Path
 from typing import Callable, List, Optional, Set, Tuple
 
@@ -78,8 +79,6 @@ def _collect_subdir_todos(
                     format_rel_fn,
                     read_raw_fn,
                 )
-
-
 def collect_todo_extras(
     root_dir: Path,
     include_extras: Optional[Set[str]],
@@ -112,4 +111,33 @@ def collect_todo_extras(
         format_rel_fn,
         read_raw_fn,
     )
+    return collected
+
+
+def collect_shared_markdown_docs(
+    root_dir: Path,
+    shared_docs_dir: str,
+    format_rel_fn: Callable[[str], str],
+    read_raw_fn: Callable[[Path], str],
+) -> List[Tuple[str, str, int]]:
+    """Collecte les fichiers .md à la racine du dossier partagé configuré."""
+    raw_dir: str = (shared_docs_dir or "").strip()
+    if not raw_dir:
+        return []
+    resolved_shared: Path = Path(os.path.realpath(raw_dir))
+    if not resolved_shared.is_dir():
+        return []
+    resolved_root: Path = Path(os.path.realpath(str(root_dir)))
+    collected: List[Tuple[str, str, int]] = []
+    for item in sorted(resolved_shared.iterdir(), key=lambda p: p.name.lower()):
+        if not item.is_file() or item.suffix.lower() != ".md":
+            continue
+        real_item: Path = Path(os.path.realpath(str(item)))
+        if not real_item.is_file():
+            continue
+        rel_str: str = os.path.relpath(str(real_item), str(resolved_root))
+        rel_posix: str = rel_str.replace(os.sep, "/")
+        rel_label: str = format_rel_fn(rel_posix)
+        normalized: str = read_raw_fn(real_item).rstrip() + "\n"
+        collected.append((rel_label, normalized, len(normalized.splitlines())))
     return collected

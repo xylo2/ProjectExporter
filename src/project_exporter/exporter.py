@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from .config import ExporterConfig
-from .extras import collect_todo_extras
+from .extras import collect_shared_markdown_docs, collect_todo_extras
 from .gitignore import GitignoreManager
 from . import manifest as mf
 from .skeleton import collect_sibling_interface_docs, extract_skeleton
@@ -47,6 +47,7 @@ class ProjectExporter:
         include_subpaths: Optional[List[str]] = None,
         path_prefix: str = "",
         include_extras: Optional[List[str]] = None,
+        include_shared_docs: bool = False,
     ) -> None:
         """Initialise les chemins, le mode, les sous-dossiers et extras."""
         self.root_dir: Path = root_dir.resolve()
@@ -63,6 +64,7 @@ class ProjectExporter:
         self.include_extras: Optional[Set[str]] = mf.normalize_extras(
             include_extras
         )
+        self.include_shared_docs: bool = bool(include_shared_docs)
         self.gitignore_mgr: GitignoreManager = GitignoreManager(
             self.root_dir,
             self.logger,
@@ -136,7 +138,6 @@ class ProjectExporter:
         if self.export_mode == "tests" and not is_test:
             return False
         return True
-
     def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
         """Lit un fichier avec repli d'encodage et squelette si requis."""
         try:
@@ -179,6 +180,7 @@ class ProjectExporter:
                 cleaned.append(line)
         normalized: str = "\n".join(cleaned).rstrip() + "\n"
         return normalized, len(normalized.splitlines())
+
     def _collect_project_entries(
         self,
     ) -> Tuple[List[Tuple[str, str, int]], List[str]]:
@@ -215,18 +217,24 @@ class ProjectExporter:
         """Lit un fichier brut sans extraction de squelette."""
         return self._read_file_content(file_path, raw_mode=True)
 
-    def export(self) -> int:
-        """Parcourt l'arborescence, joint les extras et écrit l'export."""
-        self._prepare_output_file()
-        entries, all_files = self._collect_project_entries()
-        todo_entries: List[Tuple[str, str, int]] = collect_todo_extras(
+    def _collect_supplemental_entries(self) -> List[Tuple[str, str, int]]:
+        """Collecte TODO, documents partagés et contrats frères demandés."""
+        extra_entries: List[Tuple[str, str, int]] = collect_todo_extras(
             self.root_dir,
             self.include_extras,
             self._format_display_rel,
             self._read_raw,
         )
-        entries.extend(todo_entries)
-        sibling_entries: List[Tuple[str, str, int]] = (
+        if self.include_shared_docs:
+            extra_entries.extend(
+                collect_shared_markdown_docs(
+                    self.root_dir,
+                    self.config.shared_docs_dir,
+                    self._format_display_rel,
+                    self._read_raw,
+                )
+            )
+        extra_entries.extend(
             collect_sibling_interface_docs(
                 self.root_dir,
                 self.config.excluded_dirs,
@@ -235,7 +243,13 @@ class ProjectExporter:
                 allowed_ids=self.include_extras,
             )
         )
-        entries.extend(sibling_entries)
+        return extra_entries
+
+    def export(self) -> int:
+        """Parcourt l'arborescence, joint les extras et écrit l'export."""
+        self._prepare_output_file()
+        entries, all_files = self._collect_project_entries()
+        entries.extend(self._collect_supplemental_entries())
         manifest: str = self.build_manifest(
             entries,
             export_mode=self.export_mode,

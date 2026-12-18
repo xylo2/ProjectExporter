@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from typing import List, Set
 
+
 class ExporterConfig:
     """Charge et expose les paramètres d'export depuis config.ini et CLI."""
 
@@ -18,6 +19,7 @@ class ExporterConfig:
         self._parser: configparser.ConfigParser = configparser.ConfigParser()
         self.output_filename: str = "{project_name}_export.txt"
         self.respect_gitignore: bool = True
+        self.shared_docs_dir: str = r"c:\git\shared"
         self.excluded_dirs: Set[str] = {
             ".venv", "venv", "env", "__pycache__", ".git", ".idea", ".vscode",
             "build", "dist", "node_modules", ".pytest_cache", ".mypy_cache",
@@ -48,6 +50,20 @@ class ExporterConfig:
             low: str = item.lower()
             normalized.add(low if low.startswith(".") else f".{low}")
         return normalized
+    @staticmethod
+    def resolve_export_project_name(target_dir: Path, base_dir: Path) -> str:
+        """Construit un nom de projet reflétant les sous-dossiers relatifs."""
+        resolved_target: Path = target_dir.resolve()
+        resolved_base: Path = base_dir.resolve()
+        if resolved_target != resolved_base:
+            try:
+                rel_parts = resolved_target.relative_to(resolved_base).parts
+                if rel_parts:
+                    return "_".join(rel_parts)
+            except ValueError:
+                pass
+        return resolved_target.name
+
     def build_output_filename(self, project_name: str) -> str:
         """Construit le nom final du fichier d'export avec le nom du projet."""
         clean_name: str = (
@@ -122,6 +138,9 @@ class ExporterConfig:
         self.respect_gitignore = sec.getboolean(
             "respect_gitignore", fallback=self.respect_gitignore
         )
+        self.shared_docs_dir = sec.get(
+            "shared_docs_dir", fallback=self.shared_docs_dir
+        ).strip()
         self._apply_section_lists(sec)
         self.primary_encoding = sec.get(
             "primary_encoding", fallback=self.primary_encoding

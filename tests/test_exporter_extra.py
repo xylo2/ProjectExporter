@@ -4,6 +4,7 @@
 
 import importlib.util
 import logging
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -173,6 +174,7 @@ class TestExporterExtra(unittest.TestCase):
             self.assertIn(
                 "--- export_project.py ---", out_file.read_text(encoding="utf-8")
             )
+
     def test_exporter_exclusions_and_gitignore_wildcards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -206,33 +208,62 @@ class TestExporterExtra(unittest.TestCase):
             gi_disabled.register_directory(root)
             self.assertFalse(gi_disabled.is_ignored(root / "atemp.py"))
 
-    def test_export_project_cli_entrypoint(self) -> None:
+    def test_export_project_cli_nested_path_and_include_shared(self) -> None:
         cli_script = _REPO_ROOT / "export_project.py"
         if not cli_script.is_file():
             self.skipTest("export_project.py absent")
         with tempfile.TemporaryDirectory() as tmp_dir:
-            proj = Path(tmp_dir) / "sample_proj"
+            ws = Path(tmp_dir)
+            shared_dir = ws / "shared"
+            (shared_dir / "nested_sub").mkdir(parents=True)
+            (shared_dir / "INSTRUCTIONS_IA.md").write_text(
+                "# Regles IA\n", encoding="utf-8"
+            )
+            (shared_dir / "nested_sub" / "IGNORED.md").write_text(
+                "# Sous-dossier ignore\n", encoding="utf-8"
+            )
+            (shared_dir / "script.ps1").write_text("Write-Host 1\n", encoding="utf-8")
+
+            proj = ws / "rep1" / "rep2"
             (proj / "sub_a").mkdir(parents=True)
             (proj / "sub_b").mkdir(parents=True)
             (proj / "sub_a" / "main.py").write_text("x = 42\n", encoding="utf-8")
             (proj / "sub_b" / "other.py").write_text("y = 99\n", encoding="utf-8")
-            out_path = Path(tmp_dir) / "out.txt"
+
+            ini_path = ws / "config.ini"
+            ini_path.write_text(
+                f"[export]\nshared_docs_dir = {shared_dir}\n", encoding="utf-8"
+            )
+
             argv_ok = [
-                "export_project.py", str(proj), "-o", str(out_path),
-                "-m", "full", "--subpaths", "sub_a",
+                "export_project.py", "rep1/rep2", "--config", str(ini_path),
+                "-m", "full", "--subpaths", "sub_a", "--include-shared",
                 "-i", "py", "-e", "*.bak", "--no-gitignore", "-v",
             ]
-            with patch.object(sys, "argv", argv_ok):
-                spec = importlib.util.spec_from_file_location("__main__", str(cli_script))
-                assert spec and spec.loader
-                mod = importlib.util.module_from_spec(spec)
-                try:
-                    spec.loader.exec_module(mod)
-                except SystemExit as exc:
-                    self.assertIn(exc.code, (0, None))
-            txt = out_path.read_text(encoding="utf-8")
+            old_cwd = os.getcwd()
+            os.chdir(ws)
+            try:
+                with patch.object(sys, "argv", argv_ok):
+                    spec = importlib.util.spec_from_file_location("__main__", str(cli_script))
+                    assert spec and spec.loader
+                    mod = importlib.util.module_from_spec(spec)
+                    try:
+                        spec.loader.exec_module(mod)
+                    except SystemExit as exc:
+                        self.assertIn(exc.code, (0, None))
+            finally:
+                os.chdir(old_cwd)
+
+            auto_out = ws / "rep1_rep2_export.txt"
+            self.assertTrue(auto_out.is_file())
+            txt = auto_out.read_text(encoding="utf-8")
             self.assertIn("--- sub_a/main.py ---", txt)
             self.assertNotIn("--- sub_b/other.py ---", txt)
+            self.assertIn("--- ../../shared/INSTRUCTIONS_IA.md ---", txt)
+            self.assertIn("# Regles IA", txt)
+            self.assertNotIn("IGNORED.md", txt)
+            self.assertNotIn("script.ps1", txt)
+
 
 if __name__ == "__main__":
     unittest.main()
