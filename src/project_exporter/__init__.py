@@ -5,6 +5,14 @@
 from project_exporter.config import ExporterConfig
 from project_exporter.exporter import ProjectExporter
 from project_exporter.gitignore import GitignoreManager, GitignoreRule
+from project_exporter.walker import ProjectTreeWalker
 
 __version__: str = "0.1.0"
-__all__ = ["__version__", "ExporterConfig", "GitignoreRule", "GitignoreManager", "ProjectExporter"]
+__all__ = [
+    "__version__",
+    "ExporterConfig",
+    "GitignoreRule",
+    "GitignoreManager",
+    "ProjectTreeWalker",
+    "ProjectExporter",
+]

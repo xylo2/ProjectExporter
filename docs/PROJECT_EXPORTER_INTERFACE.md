@@ -24,6 +24,8 @@ Document de référence pour l'intégration programmatique et CLI de `ProjectExp
   - `include_shared_docs` : lorsque `True`, embarque les fichiers `.md` situés à la racine de `config.shared_docs_dir`.
   - `export() -> int` : écrit l'archive consolidée UTF-8 et retourne le nombre de fichiers exportés.
   - `estimate_tokens(text: str) -> int` et `build_manifest(entries, export_mode="full", all_files=None) -> str`.
+- `ProjectTreeWalker(root_dir, config, output_file, gitignore_mgr, export_mode, include_subpaths, format_rel_fn)` (`project_exporter.walker`) :
+  - `should_exclude_dir(dir_path: Path) -> bool`, `is_base_eligible(file_path: Path) -> bool`, `is_target_file(file_path: Path) -> bool`, `collect_files() -> Tuple[List[Path], List[str]]` (parcours et filtrage en une passe).
 - `extract_skeleton(ext_low: str, source: str) -> str`, `extract_paths_from_log(log_path: Path, root_dir: Optional[Path] = None) -> List[str]`, `find_sibling_interface_paths(root_dir: Path, excluded_dirs: Set[str]) -> List[Tuple[str, Path]]`, `collect_sibling_interface_docs(...) -> List[Tuple[str, str, int]]`, `collect_shared_markdown_docs(...) -> List[Tuple[str, str, int]]`.
 - `GitignoreManager(root_dir: Path, logger: logging.Logger, enabled: bool = True)` & `GitignoreRule(pattern: str)` :
   - Évalue hiérarchiquement `.gitignore` (si `enabled=True`) et `.exportignore` (toujours actif), en remontant les dossiers ancêtres jusqu'au `.git` ou au plus haut `.exportignore` parent.
