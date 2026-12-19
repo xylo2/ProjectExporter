@@ -9,6 +9,7 @@ dist/
 build/
 .venv/
 venv/
+.ci-deps/
 *_export.txt
 coverage.txt
 ci_report.txt
