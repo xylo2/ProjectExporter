@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Récupérer TestsRunner
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: xylo2/TestsRunner
           path: .ci-deps/TestsRunner
@@ -71,10 +71,10 @@ jobs:
 
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Récupérer TestsRunner
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: xylo2/TestsRunner
           path: .ci-deps/TestsRunner
